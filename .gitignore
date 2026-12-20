@@ -1,0 +1,7 @@
+bin/
+dist/
+web.key
+pwa-*.key
+pwa-*.crt
+*.exe
+*.jsonl

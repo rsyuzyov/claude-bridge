@@ -1,0 +1,16 @@
+[Unit]
+Description=Claude Bridge Web
+After=network.target
+
+[Service]
+Type=simple
+User=agent
+ExecStart=/var/lib/claude-bridge/bin/claude-bridge-web
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=yes
+ProtectSystem=full
+ReadWritePaths=/var/lib/claude-bridge
+
+[Install]
+WantedBy=multi-user.target
