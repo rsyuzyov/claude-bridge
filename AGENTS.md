@@ -123,8 +123,11 @@ node ops/browser-smoke.mjs
    "claudeCode.claudeProcessWrapper": "C:/ProgramData/claude-bridge/bin/claude-bridge-wrapper.exe"
    ```
 
-   Путь с прямыми слэшами. Уже открытую панель Claude Code нужно перезапустить: старый
-   процесс останется на прежней обёртке. Проверка: после перезапуска появился
+   Путь с прямыми слэшами. После изменения настройки **обязательно перезапусти VS Code
+   целиком или сделай `Developer: Reload Window`** и заново открой панель Claude Code:
+   старые процессы остаются на прежней обёртке (или вообще без неё) и в Bridge не
+   появятся. Уже запущенные сессии при перезапуске прервутся — историю сохраняют
+   транскрипты в `~/.claude/projects`. Проверка: после нового запуска появился
    `C:\ProgramData\claude-bridge\map\<pid>.json`, а `claude-bridge-send.exe list`
    показывает сессию.
 
@@ -164,6 +167,11 @@ systemctl enable --now claude-bridge-web.service
 "claudeCode.claudeProcessWrapper": "/var/lib/claude-bridge/bin/claude-bridge-wrapper"
 ```
 
+После добавления или изменения этой настройки **обязательно перезапусти VS Code
+целиком или сделай `Developer: Reload Window`** и заново открой панель Claude Code:
+уже запущенные процессы не подхватываются (при перезапуске активные сессии прервутся,
+история останется в транскриптах `~/.claude/projects`).
+
 Брандмауэр: входящий TCP 17333 только из локальной сети. Проверка:
 `systemctl is-active claude-bridge-web.service`, затем
 `curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:17333/api/sessions`
@@ -189,18 +197,79 @@ systemctl enable --now claude-bridge-web.service
 ## Консольные сессии
 
 - Панельные сессии VS Code подхватываются обёрткой сами, если задан
-  `claudeCode.claudeProcessWrapper`.
-- Консольная сессия попадает в Bridge, если запустить её через
+  `claudeCode.claudeProcessWrapper` **и панель/VS Code перезапущены после настройки**
+  (см. выше).
+- Консольная сессия попадает в Bridge, только если запустить её через
   `claude-bridge-console` (он сам добавляет `--output-format stream-json --input-format
   stream-json --verbose --include-partial-messages --replay-user-messages
   --permission-mode bypassPermissions --allow-dangerously-skip-permissions` и вызывает
   `claude-bridge-wrapper`). Обычный `claude`, запущенный в терминале напрямую, мост не
   видит и не перехватывает.
+- Чтобы не помнить про отдельную команду, сделай алиас/функцию `claude`, которая
+  вызывает `claude-bridge-console`:
+  - **PowerShell:** добавь в `$PROFILE` (открой `notepad $PROFILE`, создай файл, если
+    его нет) и перезапусти терминал или выполни `. $PROFILE`:
+    ```powershell
+    function claude { & 'C:\ProgramData\claude-bridge\bin\claude-bridge-console.exe' @args }
+    ```
+    Проверка: `Get-Command claude` показывает `Function claude`, а не путь к
+    `claude.exe`.
+  - **bash/zsh:** добавь в `~/.bashrc` или `~/.zshrc` и выполни `source ~/.bashrc`
+    (для Git Bash на Windows путь `/c/ProgramData/claude-bridge/bin/claude-bridge-console.exe`):
+    ```bash
+    alias claude='/var/lib/claude-bridge/bin/claude-bridge-console'
+    ```
+    Проверка: `type claude` показывает alias на `claude-bridge-console`.
+  - **cmd.exe:** алиасов нет; запускай `claude-bridge-console.exe` явно или работай
+    в PowerShell.
+- Алиас действует только на новые запуски. **Уже открытые консольные сессии нужно
+  завершить и открыть заново** уже через `claude`-алиас или `claude-bridge-console`:
+  подменить обёртку у работающего процесса нельзя. Старые диалоги остаются в истории
+  Bridge/транскриптах, но сам живой процесс в список не попадёт.
+- Если алиас временно не нужен, вызывай `claude-bridge-console` напрямую — аргументы
+  `claude` передаются как есть.
 - Поиск бинарей для консоли: `claude` ищется в `PATH`, затем в `~/.local/bin/claude(.exe)`;
   обёртка — рядом с `claude-bridge-console`, затем в `C:\ProgramData\...`. Переопределить
   можно переменными `CLAUDE_BRIDGE_CLAUDE` и `CLAUDE_BRIDGE_WRAPPER`.
 - `claude-bridge-send list` показывает живые сессии, `claude-bridge-send send <pid|sid>
   <текст>` отправляет сообщение в обход браузера (полезно для диагностики).
+
+## После установки и настройки: перезапуск и проверка (обязательно для агента)
+
+Установка **не считается законченной**, пока новая сессия не видна в Bridge. После
+раскладки бинарей, ключа, службы, настройки `claudeCode.claudeProcessWrapper` и алиаса
+`claude` агент обязан довести дело до перезапуска:
+
+1. **VS Code / панель Claude Code.** Перезапусти VS Code или выполни
+   `Developer: Reload Window` сам, если умеешь управлять окном пользователя. Если не
+   можешь (VS Code открыт у пользователя, нет GUI-доступа) — попроси пользователя
+   перезапустить VS Code либо сделать `Developer: Reload Window` и заново открыть
+   панель Claude Code. Предупреди, что активные сессии при этом прервутся, история
+   сохранится в транскриптах.
+2. **Консольные сессии.** Алиас `claude` настрой сам (см. выше). Попроси пользователя
+   открыть новый терминал или применить профиль (`source ~/.bashrc`, `. $PROFILE`) и
+   перезапустить открытые консольные сессии уже через `claude` — старые процессы,
+   запущенные до установки, в Bridge не появятся. Если консольная сессия запущена
+   агентом в его собственном терминале — заверши и перезапусти её сам.
+3. **Проверка фактом.** После перезапуска появился `map/<pid>.json` (на Windows —
+   `C:\ProgramData\claude-bridge\map\<pid>.json`) и `claude-bridge-send list` показывает
+   сессию. Если сессии нет — вернись к разделу «Сессия не видна в Bridge» и не отчитывайся
+   об успехе, пока пользователь не подтвердит перезапуск или новая сессия не появится.
+
+## Сессия не видна в Bridge: что проверить
+
+1. Сессия запущена **после** установки/настройки обёртки? Старые процессы не
+   подхватываются: VS Code — перезапустить окно (`Developer: Reload Window`) и заново
+   открыть панель; консоль — закрыть старую сессию и запустить новую через
+   `claude-bridge-console` (или алиас `claude`).
+2. В нужном месте стоит `claudeCode.claudeProcessWrapper` и путь ведёт к существующему
+   `claude-bridge-wrapper` (`User Settings` для локального VS Code, Machine Settings
+   `~/.vscode-server/data/Machine/settings.json` для Remote SSH).
+3. Появился ли `map/<pid>.json` в каталоге данных и показывает ли сессию
+   `claude-bridge-send list`. Если файла нет — процесс запущен мимо обёртки или у
+   пользователя нет прав писать в `map/`.
+4. Служба Bridge активна и видит тот же каталог данных; список на странице опрашивается
+   сам каждые ~2,5 с — ручное обновление не нужно.
 
 ## Переменные окружения
 
